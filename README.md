@@ -1,132 +1,112 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Home Repair API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A NestJS API that connects homeowners who need repairs with technicians who can quote and complete the work.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Features
 
-## Description
+- User registration and login with bcrypt password hashing.
+- Access and refresh JWTs.
+- Role-based access for `HOMEOWNER`, `TECHNICIAN`, and `ADMIN`.
+- Technician profiles, repair requests, quotes, and repair tasks.
+- Homeowner request cancellation and quote acceptance or rejection.
+- Authenticated WebSocket notifications.
+- Image uploads limited by size and image type, then normalized with Sharp.
+- AI-generated preliminary repair advice with timeout and upstream-error handling.
+- Request IDs, request logging, request timing, validation, exception handling, Helmet, CORS, and rate limiting.
+- Swagger/OpenAPI documentation.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Requirements
 
-## Project setup
+- Node.js 22 or newer.
+- npm.
+- A Google Gemini API key for the AI repair-advice endpoint.
+
+## Setup
+
+Install dependencies:
 
 ```bash
-$ npm install
+npm install
 ```
 
-## Compile and run the project
+Create a `.env` file in the project root:
+
+```env
+PORT=3000
+FRONTEND_URL=http://localhost:3000
+JWT_ACCESS_SECRET=replace-with-a-long-random-secret
+JWT_REFRESH_SECRET=replace-with-a-different-long-random-secret
+GOOGLE_GENERATIVE_AI_API_KEY=your-google-ai-studio-key
+```
+
+Keep `.env` private; it is excluded from Git. Use separate random values for the access and refresh secrets. If both admin variables are set, startup creates one bootstrap admin account; its password must be at least 16 characters. Public registration creates homeowners at `POST /auth/register` and technicians at `POST /auth/register/technician`; neither route can create an admin.
+
+Start the API:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm run start:dev
 ```
 
-## Run tests
+The REST API base URL is `http://localhost:3000/api`. Swagger UI is available at `http://localhost:3000/api/docs`.
+
+## Main routes
+
+All routes below are prefixed by `/api`. Protected routes require:
+
+```http
+Authorization: Bearer <accessToken>
+```
+
+| Feature | Route | Access |
+| --- | --- | --- |
+| Register homeowner | `POST /auth/register` | Public |
+| Register technician | `POST /auth/register/technician` | Public |
+| Login | `POST /auth/login` | Public |
+| Refresh tokens | `POST /auth/refresh` | Refresh token |
+| Logout | `POST /auth/logout` | Refresh token |
+| Current user | `GET /users/me` | Authenticated |
+| Technician profile | `POST /technicians/profile` | Technician |
+| My technician profile | `GET /technicians/me` | Technician or admin |
+| List technician profiles | `GET /technicians` | Admin |
+| Create repair request | `POST /requests` | Homeowner |
+| List my requests | `GET /requests/mine` | Homeowner |
+| Get one of my requests | `GET /requests/:id` | Homeowner |
+| Cancel my request | `PATCH /requests/:id/cancel` | Homeowner |
+| List all requests | `GET /requests` | Admin |
+| Submit quote | `POST /quotes/:requestId` | Technician |
+| List my quotes | `GET /quotes/mine` | Technician |
+| List quotes for my request | `GET /quotes/request/:requestId` | Homeowner |
+| Accept quote | `PATCH /quotes/:quoteId/accept` | Homeowner |
+| Reject quote | `PATCH /quotes/:quoteId/reject` | Homeowner |
+| Create task from accepted quote | `POST /tasks/quotes/:quoteId` | Technician |
+| List my tasks | `GET /tasks/mine` | Technician |
+| List tasks for my request | `GET /tasks/request/:requestId` | Homeowner |
+| Update task status | `PATCH /tasks/:taskId/status` | Assigned technician |
+| List all tasks | `GET /tasks` | Admin |
+| Upload an image | `POST /uploads/image` | Authenticated; multipart field `file` |
+| Get repair advice | `POST /ai/repair-advice` | Homeowner or technician |
+
+## WebSocket notifications
+
+Connect to the Socket.IO namespace `/notifications` and pass the access token in the handshake:
+
+```ts
+io('http://localhost:3000/notifications', {
+  auth: { token: accessToken },
+});
+```
+
+Listen for the `notification` event. The server joins a socket to the authenticated user's room; clients cannot select another user's room.
+
+## Data storage
+
+The repositories are in memory for this capstone. Users, profiles, requests, quotes, and tasks are cleared when the API process restarts. Uploaded image files are saved under the local `uploads/` directory, which is excluded from Git.
+
+## Useful commands
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm run start:dev
+npm run build
+npm run lint
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
